@@ -24,7 +24,7 @@ class DNSApp(QWidget):
         self.init_ui()
 
     def init_ui(self):
-        self.setWindowTitle('MHOS DNS Server v0.1')
+        self.setWindowTitle('MHOS DNS Server v0.2')
 
         # Fixed window size and prevent resizing
         self.setFixedSize(400, 200)

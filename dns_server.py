@@ -44,7 +44,27 @@ class DNSServer(QObject):
                 'goshawk.capcom.co.jp': '151.80.238.104',
                 'spector.capcom.co.jp': '151.80.238.104',
                 'meteor.capcom.co.jp': '151.80.238.104',
-                'voodoo.capcom.co.jp': '151.80.238.104'
+                'voodoo.capcom.co.jp': '151.80.238.104',
+                'stage.sega.com': '137.220.35.216',
+                'web.ftpublicbeta.games.sega.net': '137.220.35.216',
+                'bootstrap.ftpublicbeta.games.sega.net': '137.220.35.216',
+                'bootstrap.capcom-am.games.sega.net': '137.220.35.216',
+                'gameweb.capcom-am.games.sega.net': '137.220.35.216',
+                'rankweb.capcom-am.games.sega.net': '137.220.35.216',
+                'regweb.capcom-am.games.sega.net': '137.220.35.216',
+                'regweb.mh.capcom.sf.yav4.com': '137.220.35.216',
+                'bootstrap01.sf.yav4.com': '137.220.35.216',
+                'bootstrap01.mh-beta.capcom.sf.yav4.com': '137.220.35.216',
+                'app01.reo.capcom.sf.yav4.com': '137.220.35.216',
+                'bootstrap01.mheu-beta.capcom.sf.yav4.com': '137.220.35.216',
+                'regweb.reo.capcom.sf.yav4.com': '137.220.35.216',
+                'snap01.reo.capcom.sf.yav4.com': '137.220.35.216',
+                # 'gate1.us.dnas.playstation.org': '45.7.228.197',
+                'gate1.us.dnas.playstation.org': '67.222.156.250',
+                'gate1.eu.dnas.playstation.org': '137.220.35.216',
+                'snap01.capcom.client.sf.yav4.com': '137.220.35.216',
+                'stage6.sega.com': '137.220.35.216',
+                'rank.ftpublicbeta.games.sega.net': '137.220.35.216'
             }
     
     def handle_request(self, data, addr):
@@ -55,17 +75,15 @@ class DNSServer(QObject):
         qname = str(request.q.qname).lower().strip().rstrip('./')
         print(f'Received DNS request for: {qname}')
         
-        # Check for exact match first
-        ip = self.domains.get(qname)
-        
-        if not ip:
-            # If no exact match, check for wildcard matches
-            for domain, dest_ip in self.domains.items():
-                if domain.startswith('*.'):
-                    if qname.endswith(domain.replace('*.', '')):
-                        ip = dest_ip
-                        break
-                    
+        # Like dnsmasq, an entry also covers its subdomains; the most specific entry wins
+        ip = None
+        labels = qname.split('.')
+        for i in range(len(labels)):
+            suffix = '.'.join(labels[i:])
+            ip = self.domains.get(suffix) or self.domains.get(f'*.{suffix}')
+            if ip:
+                break
+
         if ip:
             response.add_answer(dnslib.RR(qname, dnslib.QTYPE.A, rdata=dnslib.A(ip), ttl=60))
         else:
