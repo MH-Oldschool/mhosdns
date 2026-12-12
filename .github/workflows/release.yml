@@ -1,0 +1,87 @@
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # Manual run: builds everything, but doesn't publish a release
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: windows-x64, os: windows-latest }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Qt system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libegl1 libdbus-1-3 libxkbcommon-x11-0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1
+
+      # Pillow converts icon.ico to the macOS icon format
+      - name: Build
+        run: |
+          python -m pip install -r requirements.txt pyinstaller pillow
+          pyinstaller main.spec
+
+      - name: Package
+        env:
+          NAME: mhosdns-${{ matrix.name }}
+        run: |
+          cp domains.conf README.md LICENSE dist/
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "../$NAME.zip" .
+          else
+            tar -czf "../$NAME.tar.gz" *
+          fi
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mhosdns-${{ matrix.name }}
+          path: mhosdns-*
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: files
+          merge-multiple: true
+
+      # The release already exists if the tag was created from the GitHub releases page
+      - name: Publish release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber
+          else
+            gh release create "$TAG" files/* --title "$TAG" --generate-notes --verify-tag
+          fi
